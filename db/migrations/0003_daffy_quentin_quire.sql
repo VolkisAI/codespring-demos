@@ -1,0 +1,1 @@
+ALTER TABLE "cvs" ADD COLUMN "new_cv_text" text;

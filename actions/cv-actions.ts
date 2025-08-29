@@ -11,6 +11,18 @@ import { db } from "@/db/db";
 import { cvsTable } from "@/db/schema/cv-schema";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { 
+  createCV, 
+  getCVsByUserId, 
+  getCVById as getCVByIdQuery, 
+  getCVByIdInternal,
+  updateCVExtractedText,
+  updateCVNewText as updateCVNewTextQuery,
+  updateCVAnalysis,
+  updateCV,
+  deleteCV as deleteCVQuery,
+  getCVCount
+} from "@/db/queries/cv-queries";
 
 export type CVUploadResult = {
   success: boolean;
@@ -28,6 +40,12 @@ export type OCRResult = {
 export type OpenAIAnalysisResult = {
   success: boolean;
   analysis?: string;
+  error?: string;
+};
+
+export type UpdateCVTextResult = {
+  success: boolean;
+  cvId?: string;
   error?: string;
 };
 
@@ -62,11 +80,11 @@ export async function uploadCV(formData: FormData): Promise<CVUploadResult> {
       return { success: false, error: "File size must be less than 10MB" };
     }
 
-    // Create CV record in database first
-    const [cvRecord] = await db.insert(cvsTable).values({
+    // Create CV record in database using query function
+    const cvRecord = await createCV({
       userId,
       name,
-    }).returning({ id: cvsTable.id });
+    });
 
     // Convert file to base64 for OCR API
     const arrayBuffer = await file.arrayBuffer();
@@ -166,14 +184,12 @@ export async function extractTextFromPDF(cvId: string, fileData: string, isBase6
       return { success: false, error: "No text found in the PDF" };
     }
 
-    // Update CV record with extracted text
-    await db
-      .update(cvsTable)
-      .set({ 
-        extractedText,
-        updatedAt: new Date()
-      })
-      .where(eq(cvsTable.id, cvId));
+    // Update CV record with extracted text using query function
+    // Note: We need to get the userId first for the query function
+    const cvRecord = await getCVByIdInternal(cvId);
+    if (cvRecord) {
+      await updateCVExtractedText(cvId, cvRecord.userId, extractedText);
+    }
 
     revalidatePath("/dashboard/cv-analyser");
 
@@ -198,12 +214,8 @@ export async function analyzeCV(cvId: string): Promise<OpenAIAnalysisResult> {
       return { success: false, error: "User not authenticated" };
     }
 
-    // Get CV record with extracted text
-    const [cvRecord] = await db
-      .select()
-      .from(cvsTable)
-      .where(eq(cvsTable.id, cvId))
-      .limit(1);
+    // Get CV record with extracted text using query function
+    const cvRecord = await getCVByIdInternal(cvId);
 
     if (!cvRecord || cvRecord.userId !== userId) {
       return { success: false, error: "CV not found" };
@@ -305,14 +317,8 @@ ${cvRecord.extractedText}
       return { success: false, error: "AI returned invalid analysis format" };
     }
 
-    // Update CV record with analysis
-    await db
-      .update(cvsTable)
-      .set({ 
-        cvAnalysis: analysis,
-        updatedAt: new Date()
-      })
-      .where(eq(cvsTable.id, cvId));
+    // Update CV record with analysis using query function
+    await updateCVAnalysis(cvId, userId, analysis);
 
     revalidatePath("/dashboard/cv-analyser");
 
@@ -337,12 +343,7 @@ export async function getUserCVs() {
       throw new Error("User not authenticated");
     }
 
-    const cvs = await db
-      .select()
-      .from(cvsTable)
-      .where(eq(cvsTable.userId, userId))
-      .orderBy(cvsTable.createdAt);
-
+    const cvs = await getCVsByUserId(userId);
     return cvs;
 
   } catch (error) {
@@ -361,13 +362,8 @@ export async function getCVById(cvId: string) {
       throw new Error("User not authenticated");
     }
 
-    const [cv] = await db
-      .select()
-      .from(cvsTable)
-      .where(eq(cvsTable.id, cvId))
-      .limit(1);
-
-    if (!cv || cv.userId !== userId) {
+    const cv = await getCVByIdQuery(cvId, userId);
+    if (!cv) {
       throw new Error("CV not found");
     }
 
@@ -376,6 +372,36 @@ export async function getCVById(cvId: string) {
   } catch (error) {
     console.error("Get CV by ID error:", error);
     throw new Error("Failed to fetch CV");
+  }
+}
+
+/**
+ * Update CV new text content
+ */
+export async function updateCVNewText(cvId: string, newCvText: string): Promise<UpdateCVTextResult> {
+  try {
+    const { userId } = auth();
+    if (!userId) {
+      return { success: false, error: "User not authenticated" };
+    }
+
+    // Update CV record with new text using query function
+    const updatedCV = await updateCVNewTextQuery(cvId, userId, newCvText);
+
+    if (!updatedCV) {
+      return { success: false, error: "CV not found" };
+    }
+
+    revalidatePath("/dashboard/cv-analyser");
+
+    return { 
+      success: true, 
+      cvId: cvId
+    };
+
+  } catch (error) {
+    console.error("Update CV new text error:", error);
+    return { success: false, error: "Failed to update CV text" };
   }
 }
 
@@ -389,21 +415,12 @@ export async function deleteCV(cvId: string): Promise<{ success: boolean; error?
       return { success: false, error: "User not authenticated" };
     }
 
-    // Verify ownership before deletion
-    const [cv] = await db
-      .select()
-      .from(cvsTable)
-      .where(eq(cvsTable.id, cvId))
-      .limit(1);
+    // Delete from database using query function (includes ownership verification)
+    const deleted = await deleteCVQuery(cvId, userId);
 
-    if (!cv || cv.userId !== userId) {
+    if (!deleted) {
       return { success: false, error: "CV not found" };
     }
-
-    // Delete from database
-    await db
-      .delete(cvsTable)
-      .where(eq(cvsTable.id, cvId));
 
     revalidatePath("/dashboard/cv-analyser");
 

@@ -11,6 +11,7 @@ export const cvsTable = pgTable("cvs", {
   userId: text("user_id").notNull(), // Foreign key to user (profiles.user_id)
   name: text("name").notNull(), // Original CV filename or custom name
   extractedText: text("extracted_text"), // Text extracted from PDF via OCR
+  newCvText: text("new_cv_text"), // Processed/enhanced CV text content
   cvAnalysis: text("cv_analysis"), // AI-generated analysis and feedback
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
