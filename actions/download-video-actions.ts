@@ -41,22 +41,24 @@ export async function downloadVideoAction(url: string): Promise<{
       return { isSuccess: false, message: "Not authenticated" };
     }
 
+    const cleanUrl = url.startsWith("@") ? url.slice(1) : url;
+
     // No DB job tracking; validate and proceed
     const urlRegex = /^(https?:\/\/).+/i;
-    if (!url || !urlRegex.test(url)) {
+    if (!cleanUrl || !urlRegex.test(cleanUrl)) {
       return { isSuccess: false, message: "Invalid URL format" };
     }
 
     const host = (() => {
       try {
-        const h = new URL(url).hostname.toLowerCase();
+        const h = new URL(cleanUrl).hostname.toLowerCase();
         return h.startsWith("www.") ? h.slice(4) : h;
       } catch {
         return "";
       }
     })();
 
-    const isExtractorSite = /(youtube\.com|youtu\.be|tiktok\.com|instagram\.com)/i.test(host);
+    const isExtractorSite = /(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|x\.com|twitter\.com)/i.test(host);
 
     // Create tmp directory if needed (works locally and on Vercel's /tmp)
     const tmpDir = process.env.TMPDIR || "/tmp";
@@ -107,7 +109,7 @@ export async function downloadVideoAction(url: string): Promise<{
         "bv*+ba/b[ext=mp4]/b",
         "--merge-output-format",
         "mp4",
-        url,
+        cleanUrl,
       ];
 
       const result = await new Promise<{ ok: boolean; code: number | null; stderr: string }>((resolve) => {
@@ -155,7 +157,7 @@ export async function downloadVideoAction(url: string): Promise<{
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 1000 * 60 * 3); // 3 minutes
 
-    const res = await fetch(url, { redirect: "follow", signal: controller.signal });
+    const res = await fetch(cleanUrl, { redirect: "follow", signal: controller.signal });
     clearTimeout(timeoutId);
 
     if (!res.ok || !res.body) {

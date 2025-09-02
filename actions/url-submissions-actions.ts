@@ -19,8 +19,10 @@ export async function submitVideoUrlAction(url: string): Promise<{
       return { isSuccess: false, message: "Not authenticated" };
     }
 
-    const urlRegex = /^(https?:\/\/)?(www\.)?(tiktok\.com|youtu\.be|youtube\.com|instagram\.com)\/.+$/i;
-    if (!url || !urlRegex.test(url)) {
+    const cleanUrl = url.startsWith("@") ? url.slice(1) : url;
+
+    const urlRegex = /^(https?:\/\/)?(www\.)?(tiktok\.com|youtu\.be|youtube\.com|instagram\.com|x\.com|twitter\.com)\/.+$/i;
+    if (!cleanUrl || !urlRegex.test(cleanUrl)) {
       return { isSuccess: false, message: "Invalid URL format" };
     }
 

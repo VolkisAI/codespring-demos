@@ -16,6 +16,8 @@ import { convertMp4ToMp3Action } from "@/actions/convert-mp4-to-mp3-actions";
 import { transcribeAudioAction } from "@/actions/transcribe-audio-actions";
 import { isolateMusicAndVocalsAction } from "@/actions/isolate-music-and-vocals-actions";
 import { identifySongWithShazamAction } from "@/actions/identify-song-with-shazam-actions";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Maximize2 } from "lucide-react";
 
 /**
  * UrlInputForm
@@ -39,6 +41,7 @@ export default function UrlInputForm() {
   const [vocalsPath, setVocalsPath] = useState<string | null>(null);
   const [musicPath, setMusicPath] = useState<string | null>(null);
   const [identified, setIdentified] = useState<{ title?: string; artist?: string; albumArtUrl?: string; shazamUrl?: string } | null>(null);
+  const [isTranscriptDialogOpen, setIsTranscriptDialogOpen] = useState(false);
 
   const appendLog = (message: string) => {
     const timestamp = new Date().toLocaleTimeString();
@@ -57,9 +60,11 @@ export default function UrlInputForm() {
     setMusicPath(null);
     setIdentified(null);
 
-    const urlRegex = /^(https?:\/\/)?(www\.)?(tiktok\.com|youtu\.be|youtube\.com|instagram\.com)\/.+$/i;
-    if (!urlRegex.test(url)) {
-      toast({ title: "Invalid URL", description: "Please enter a valid TikTok, YouTube, or Instagram URL." });
+    const cleanUrl = url.trim().startsWith("@") ? url.trim().slice(1) : url.trim();
+
+    const urlRegex = /^(https?:\/\/)?(www\.)?(tiktok\.com|youtu\.be|youtube\.com|instagram\.com|x\.com|twitter\.com)\/.+$/i;
+    if (!urlRegex.test(cleanUrl)) {
+      toast({ title: "Invalid URL", description: "Please enter a valid TikTok, YouTube, Instagram, or X/Twitter URL." });
       return;
     }
 
@@ -68,7 +73,7 @@ export default function UrlInputForm() {
         setPhase("validating");
         appendLog("Validating URL...");
 
-        const submitRes = await submitVideoUrlAction(url);
+        const submitRes = await submitVideoUrlAction(cleanUrl);
         if (!submitRes.isSuccess) {
           setPhase("error");
           appendLog(`Submission failed: ${submitRes.message}`);
@@ -80,7 +85,7 @@ export default function UrlInputForm() {
         appendLog("URL accepted. Starting download...");
 
         setPhase("downloading");
-        const dl = await downloadVideoAction(url);
+        const dl = await downloadVideoAction(cleanUrl);
         if (!dl.isSuccess || !dl.data?.localPath) {
           setPhase("error");
           appendLog(`Download failed: ${dl.message}`);
@@ -189,8 +194,9 @@ export default function UrlInputForm() {
           </div>
           <CardTitle>Enter Video URL</CardTitle>
         </div>
-        <CardDescription>Paste a TikTok, YouTube Short, or Instagram video link</CardDescription>
+        <CardDescription>Paste a TikTok, YouTube, X/Twitter, or Instagram video link</CardDescription>
         <div className="flex flex-wrap gap-2 pt-2">
+          <Badge variant="secondary" className="gap-1"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24"><path fill="currentColor" d="M8 2H1l8.26 11.015L1.45 22H4.1l6.388-7.349L16 22h7l-8.608-11.48L21.8 2h-2.65l-5.986 6.886L8 2Zm9 18L5 4h2l12 16h-2Z"/></svg> &nbsp;X/Twitter</Badge>
           <Badge variant="secondary" className="gap-1"><Youtube className="h-3 w-3" /> YouTube</Badge>
           <Badge variant="secondary" className="gap-1"><Instagram className="h-3 w-3" /> Instagram</Badge>
           <Badge variant="secondary" className="gap-1"><Music2 className="h-3 w-3" /> TikTok</Badge>
@@ -216,7 +222,7 @@ export default function UrlInputForm() {
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="text-xs">Supported: youtube, instagram, tiktok</span>
+                    <span className="text-xs">Supported: youtube, instagram, tiktok, x/twitter</span>
                   </TooltipTrigger>
                   <TooltipContent>Paste the full URL of the video</TooltipContent>
                 </Tooltip>
@@ -312,7 +318,24 @@ export default function UrlInputForm() {
 
         {transcript && (
           <div className="rounded-md border">
-            <div className="border-b px-3 py-2 text-sm text-muted-foreground">Transcript</div>
+            <div className="flex items-center justify-between border-b px-3 py-2 text-sm text-muted-foreground">
+              <span>Transcript</span>
+              <Dialog open={isTranscriptDialogOpen} onOpenChange={setIsTranscriptDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="ghost" size="sm" className="gap-1">
+                    <Maximize2 className="h-3.5 w-3.5" /> View
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-4xl">
+                  <DialogHeader>
+                    <DialogTitle>Full Transcript</DialogTitle>
+                  </DialogHeader>
+                  <ScrollArea className="max-h-[70vh] rounded-md border p-4">
+                    <pre className="whitespace-pre-wrap text-sm">{transcript}</pre>
+                  </ScrollArea>
+                </DialogContent>
+              </Dialog>
+            </div>
             <ScrollArea className="h-48 p-3">
               <pre className="whitespace-pre-wrap text-sm leading-6">{transcript}</pre>
             </ScrollArea>
